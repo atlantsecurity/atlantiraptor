@@ -85,28 +85,34 @@ Write-Host "  app $appId"
 # 3. Federated credential for master. The subject must be exactly what
 #    GitHub puts in the token: "repo:owner/name", or with immutable
 #    subjects "repo:owner@id/name@id". GitHub says which one it uses.
-$subPrefix = gh api "repos/$Repo/actions/oidc/customization/sub" --jq '.sub_claim_prefix // ""'
-if ($LASTEXITCODE -ne 0) { throw "could not read the OIDC subject settings of $Repo" }
+$useDefault, $subPrefix = gh api "repos/$Repo/actions/oidc/customization/sub" --jq '(.use_default | tostring), (.sub_claim_prefix // "")'
+if ($LASTEXITCODE -ne 0) { throw "could not read the OIDC subject settings of $Repo (repository admin rights are needed)" }
+if ($useDefault -eq 'false') {
+    throw "$Repo uses a customised OIDC subject, which this script can't predict. Add the federated credential by hand: the subject is printed by the release workflow's 'Sign in to Azure' step."
+}
 if (-not $subPrefix) { $subPrefix = "repo:$Repo" }
 $subject = "${subPrefix}:ref:refs/heads/master"
 $credName = 'github-master'
 $creds = @(Invoke-AzJson ad app federated-credential list --id $appId)
 if (-not ($creds | Where-Object { $_.subject -eq $subject })) {
     $fc = New-TemporaryFile
-    @{
-        name      = $credName
-        issuer    = 'https://token.actions.githubusercontent.com'
-        subject   = $subject
-        audiences = @('api://AzureADTokenExchange')
-    } | ConvertTo-Json | Set-Content $fc
-    if ($creds | Where-Object { $_.name -eq $credName }) {
-        Write-Host 'Correcting the federated credential for master...'
-        Invoke-AzJson ad app federated-credential update --id $appId --federated-credential-id $credName --parameters "@$fc" | Out-Null
-    } else {
-        Write-Host 'Adding federated credential for master...'
-        Invoke-AzJson ad app federated-credential create --id $appId --parameters "@$fc" | Out-Null
+    try {
+        @{
+            name      = $credName
+            issuer    = 'https://token.actions.githubusercontent.com'
+            subject   = $subject
+            audiences = @('api://AzureADTokenExchange')
+        } | ConvertTo-Json | Set-Content $fc
+        if ($creds | Where-Object { $_.name -eq $credName }) {
+            Write-Host 'Correcting the federated credential for master...'
+            Invoke-AzJson ad app federated-credential update --id $appId --federated-credential-id $credName --parameters "@$fc" | Out-Null
+        } else {
+            Write-Host 'Adding federated credential for master...'
+            Invoke-AzJson ad app federated-credential create --id $appId --parameters "@$fc" | Out-Null
+        }
+    } finally {
+        Remove-Item $fc -ErrorAction SilentlyContinue
     }
-    Remove-Item $fc
 }
 Write-Host "  $subject"
 

@@ -196,8 +196,6 @@ func (self *IOCSweepTestSuite) TestAlertsOnlyForMatches() {
 		name     string
 		iocs     []string
 		expected []string
-		// Whether a match depends on what the operating system reports.
-		host_dependent bool
 	}{{
 		name: "hashes that are on no file raise nothing",
 		iocs: []string{
@@ -242,7 +240,7 @@ func (self *IOCSweepTestSuite) TestAlertsOnlyForMatches() {
 			"ip,127.0.0.1,",
 			"ip," + absentIP + ",",
 		},
-		host_dependent: true,
+		expected: []string{"ip 127.0.0.1"},
 	}, {
 		name: "dns cache, subdomains included",
 		iocs: []string{
@@ -260,9 +258,7 @@ func (self *IOCSweepTestSuite) TestAlertsOnlyForMatches() {
 
 			assert.Equal(t, rows, alerts,
 				"alerts raised must be exactly the indicators found")
-			if !test_case.host_dependent {
-				assert.Equal(t, test_case.expected, rows)
-			}
+			assert.Equal(t, test_case.expected, rows)
 			for _, absent := range []string{absentSHA256, absentSHA1, absentMD5, absentIP, absentDomain} {
 				assert.NotContains(t, strings.Join(alerts, "\n"), absent,
 					fmt.Sprintf("alert for %v, which is not on this host", absent))
