@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { useClientNameSuggest, useTraits } from '../lib/queries';
 import { ALL, CATEGORY_LABEL, useMessageAction, useMessages } from '../lib/messages';
-import { SeverityIcon } from '../ui/MessageIcon';
+import { PatchBadge, SeverityIcon } from '../ui/MessageIcon';
 import { href } from '../lib/api';
 import { clientStatus, timeAgo } from '../lib/format';
 import {
@@ -167,6 +167,7 @@ function MessagesBell() {
                   </button>
                   <div className="tw:mt-1 tw:flex tw:flex-wrap tw:items-center tw:gap-x-2 tw:text-2xs tw:text-faint">
                     <span>{CATEGORY_LABEL[m.category]}</span>
+                    {m.advisory && <PatchBadge a={m.advisory} short />}
                     <span>{timeAgo(m.last_seen)}</span>
                     {m.link && (
                       <a href={m.link} target="_blank" rel="noopener noreferrer"

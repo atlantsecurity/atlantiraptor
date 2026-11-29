@@ -6,11 +6,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useHistory, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
-  Archive, ArchiveRestore, Bell, CheckCheck, ExternalLink, Mail, MailOpen, Trash2,
+  Archive, ArchiveRestore, Bell, CheckCheck, ExternalLink, Mail, MailOpen, ShieldAlert, ShieldCheck, ShieldQuestion, Trash2,
 } from 'lucide-react';
-import { SeverityIcon } from '../../ui/MessageIcon';
+import { PatchBadge, SeverityIcon } from '../../ui/MessageIcon';
 import {
-  ALL, CATEGORY_LABEL, SEVERITY_LABEL, useMessageAction, useMessages, type Category, type UserMessage,
+  ALL, CATEGORY_LABEL, PATCH_LABEL, SEVERITY_LABEL, useMessageAction, useMessages,
+  type AdvisoryStatus, type Category, type UserMessage,
 } from '../../lib/messages';
 import { timeAgo } from '../../lib/format';
 import {
@@ -28,8 +29,14 @@ export function SeverityBadge({ m }: { m: UserMessage }) {
   return <Badge tone={tone}>{SEVERITY_LABEL[m.severity]}</Badge>;
 }
 
+// Advisories from Atlant's feed are relayed by this server; say whose
+// they are rather than "This server".
+const ADVISORY_FEED_HOST = 'atlantsecurity.github.io';
+
 export function sender(m: UserMessage) {
-  return m.from_user ? m.from : 'This server';
+  if (m.from_user) return m.from;
+  if (m.category === 'security' && m.link_host === ADVISORY_FEED_HOST) return 'Atlant Security advisories';
+  return 'This server';
 }
 
 export default function MessagesPage() {
@@ -51,6 +58,8 @@ export default function MessagesPage() {
       security: live.filter(m => m.category === 'security').length,
       announcement: live.filter(m => m.category === 'announcement').length,
       message: live.filter(m => m.category === 'message').length,
+      patched: live.filter(m => m.advisory?.state === 'patched').length,
+      vulnerable: live.filter(m => m.advisory?.state === 'vulnerable').length,
     };
   }, [items]);
 
@@ -122,6 +131,14 @@ export default function MessagesPage() {
 
       <div className="rx-split tw:flex tw:flex-1 tw:min-h-0" data-detail={selected ? 1 : 0}>
         <aside className="rx-split-list tw:w-[400px] tw:shrink-0 tw:border-r tw:border-line tw:flex tw:flex-col tw:bg-panel">
+          {filter === 'security' && counts.security > 0 && (
+            <div className={cn('tw:px-3 tw:py-2 tw:border-b tw:border-line tw:text-xs tw:flex tw:items-center tw:gap-2',
+              counts.vulnerable ? 'tw:bg-bad-soft tw:text-bad' : 'tw:bg-ok-soft tw:text-ok')}>
+              {counts.vulnerable
+                ? <><ShieldAlert className="tw:size-4 tw:shrink-0" />{counts.vulnerable} still vulnerable, {counts.patched} patched in this build</>
+                : <><ShieldCheck className="tw:size-4 tw:shrink-0" />This build is patched against {counts.patched === counts.security ? 'all' : counts.patched} of these advisories</>}
+            </div>
+          )}
           <div className="tw:p-2 tw:border-b tw:border-line">
             <SearchInput value={q} onChange={setQ} placeholder="Search messages, CVE ids, senders…" />
           </div>
@@ -146,7 +163,9 @@ export default function MessagesPage() {
                   </span>
                   <span className="tw:mt-1 tw:flex tw:flex-wrap tw:items-center tw:gap-x-2 tw:gap-y-1 tw:text-2xs tw:text-faint">
                     <span>{CATEGORY_LABEL[m.category]}</span>
-                    {m.link_host && <span className="tw:truncate tw:max-w-[160px]">{m.link_host}</span>}
+                    {m.advisory
+                      ? <PatchBadge a={m.advisory} short />
+                      : m.link_host && <span className="tw:truncate tw:max-w-[160px]">{m.link_host}</span>}
                     {m.from_user && <span>from {m.from}</span>}
                     {m.count > 1 && <span title="Delivered more than once">×{m.count}</span>}
                     {m.dismissed && <span>dismissed</span>}
@@ -183,6 +202,34 @@ export default function MessagesPage() {
   );
 }
 
+// The headline of an advisory: is this server patched against it?
+function PatchPanel({ a }: { a: AdvisoryStatus }) {
+  const Icon = a.state === 'patched' ? ShieldCheck : a.state === 'vulnerable' ? ShieldAlert : ShieldQuestion;
+  const box = {
+    patched: 'tw:border-ok tw:bg-ok-soft',
+    vulnerable: 'tw:border-bad tw:bg-bad-soft',
+    unknown: 'tw:border-line tw:bg-panel',
+  }[a.state];
+  const ink = { patched: 'tw:text-ok', vulnerable: 'tw:text-bad', unknown: 'tw:text-muted' }[a.state];
+  return (
+    <div className={cn('tw:rounded-lg tw:border tw:p-3 tw:flex tw:gap-3', box)} role="status">
+      <Icon className={cn('tw:size-5 tw:shrink-0 tw:mt-0.5', ink)} />
+      <div className="tw:min-w-0 tw:space-y-1.5">
+        <div className={cn('tw:text-sm tw:font-semibold', ink)}>{PATCH_LABEL[a.state]}</div>
+        <p className="tw:text-[13px] tw:text-fg">{a.reason}</p>
+        <dl className="tw:flex tw:flex-wrap tw:gap-x-5 tw:gap-y-1 tw:text-xs tw:text-muted">
+          <div><dt className="tw:inline">This server: </dt>
+            <dd className="tw:inline tw:text-fg">{a.running ? `Atlantiraptor ${a.running}` : 'development build'}</dd></div>
+          {a.fixed_in && <div><dt className="tw:inline">Fixed in: </dt>
+            <dd className="tw:inline tw:text-fg">Atlantiraptor {a.fixed_in}</dd></div>}
+          {a.upstream_fixed && <div><dt className="tw:inline">Upstream fix: </dt>
+            <dd className="tw:inline tw:text-fg">Velociraptor {a.upstream_fixed}</dd></div>}
+        </dl>
+      </div>
+    </div>
+  );
+}
+
 function MessageDetail({ m, onDismiss, onRestore, onUnread }: {
   m: UserMessage; onDismiss: () => void; onRestore: () => void; onUnread: () => void;
 }) {
@@ -194,6 +241,7 @@ function MessageDetail({ m, onDismiss, onRestore, onUnread }: {
           <SeverityIcon m={m} />
           <Badge tone={m.category === 'security' ? 'bad' : m.category === 'message' ? 'accent' : 'info'}>{CATEGORY_LABEL[m.category]}</Badge>
           <SeverityBadge m={m} />
+          {m.advisory && <PatchBadge a={m.advisory} />}
           {(m.cves ?? []).map(c => <Badge key={c} tone="neutral" className="tw:font-mono">{c}</Badge>)}
           {m.dismissed && <Badge>Dismissed</Badge>}
         </div>
@@ -205,6 +253,8 @@ function MessageDetail({ m, onDismiss, onRestore, onUnread }: {
           {m.count > 1 && <span>Delivered {m.count} times since {when(m.first_seen)}</span>}
         </div>
       </header>
+
+      {m.advisory && <PatchPanel a={m.advisory} />}
 
       {m.link && (
         <div className="tw:rounded-lg tw:border tw:border-line tw:bg-panel tw:p-3 tw:flex tw:flex-wrap tw:items-center tw:gap-3">
@@ -222,11 +272,14 @@ function MessageDetail({ m, onDismiss, onRestore, onUnread }: {
 
       {m.summary && <div className="tw:text-[13px] tw:leading-relaxed tw:whitespace-pre-wrap tw:break-words">{m.summary}</div>}
 
-      {m.category === 'security' && (
+      {m.category === 'security' && m.advisory?.state !== 'patched' && (
         <div className="tw:rounded-lg tw:border tw:border-line tw:bg-panel tw:p-3 tw:text-xs tw:text-muted tw:space-y-1">
           <div className="tw:font-medium tw:text-fg">What to do</div>
-          <p>Read the advisory, then check that this server runs a version with the fix under Admin &gt; Server updates.
-            Atlantiraptor releases carry the upstream security fixes and the server installs them by itself when automatic updates are on.</p>
+          <p>{m.advisory?.state === 'vulnerable'
+            ? `Update this server to Atlantiraptor ${m.advisory.fixed_in} or newer under Admin > Server updates. `
+            : 'Read the advisory, then check that this server runs a version with the fix under Admin > Server updates. '}
+            Atlantiraptor releases carry the upstream security fixes and the server installs them by itself when automatic updates are on.
+            Agents are upgraded after the server.</p>
           <a href="#/updates" className="tw:text-accent tw:hover:underline">Open Server updates</a>
         </div>
       )}

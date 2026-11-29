@@ -77,7 +77,8 @@ is listed on the [GitHub releases page](https://github.com/atlantsecurity/atlant
   See [Updating Atlantiraptor](/deployment/updates/).
 - **Security advisories** published by Atlant Security: servers follow
   the advisories feed and tell every console user once about each new
-  one. See [Security advisories](/security/advisories/).
+  one, marked **Patched in this build** or **Still vulnerable** for the
+  running server. See [Security advisories](/security/advisories/).
 - **Two-factor sign in** with authenticator apps and recovery codes, a
   policy for who must use it, and an option to remember a trusted IP
   address for a number of days. See [Authentication](/deployment/authentication/#two-factor-sign-in).

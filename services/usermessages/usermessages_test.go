@@ -30,11 +30,44 @@ func TestParseAdvisory(t *testing.T) {
 	assert.Equal(t, "atlantsecurity.github.io", m.LinkHost)
 	assert.Equal(t, []string{"CVE-2026-132797"}, m.CVEs)
 	assert.Equal(t, CategorySecurity, m.Category)
-	assert.Equal(t, SeverityCritical, m.Severity) // "privilege escalation" wording
+	// The advisory is compiled into this build: its own severity
+	// (Medium) and summary, and patched.
+	assert.Equal(t, SeverityWarning, m.Severity)
+	assert.Contains(t, m.Summary, "managed secrets")
+	if assert.NotNil(t, m.Advisory) {
+		assert.Equal(t, "patched", m.Advisory.State)
+		assert.Equal(t, "1.0.0", m.Advisory.FixedIn)
+		assert.Equal(t, "0.77.4", m.Advisory.UpstreamFixed)
+	}
 	assert.False(t, m.FromUser)
 	assert.Equal(t, unix("2026-11-28T03:27:14Z"), m.FirstSeen)
 	assert.Equal(t, unix("2026-11-27T00:00:00Z"), m.Published)
 	assert.Empty(t, m.Fields)
+}
+
+// An advisory published after this build was made: the feed says which
+// release fixes it. A development build (no release version) predates it.
+func TestAdvisoryFromFeedAfterThisBuild(t *testing.T) {
+	m := Parse(row("2026-11-28T03:27:14Z", "AtlantiraptorServer",
+		`{"title":"CVE-2099-12345 Something new","link":"https://atlantsecurity.github.io/atlantiraptor/security/advisories/#cve-2099-12345","date":"2099-01-01","summary":"Severity: High (8.1). Fixed in Atlantiraptor 9.0.0. Details.","severity":"High","advisory_id":"CVE-2099-12345","fixed_in":"9.0.0","upstream_fixed":"0.99.0"}`))
+	assert.Empty(t, m.Fields)
+	assert.Equal(t, SeverityCritical, m.Severity)
+	if assert.NotNil(t, m.Advisory) {
+		assert.Equal(t, "vulnerable", m.Advisory.State)
+		assert.Equal(t, "9.0.0", m.Advisory.FixedIn)
+		assert.Equal(t, "0.99.0", m.Advisory.UpstreamFixed)
+	}
+
+	// The same from a user: the claimed fix release is not believed.
+	m = Parse(row("2026-11-28T03:27:14Z", "mallory",
+		`{"title":"CVE-2099-12345 Something new","fixed_in":"0.0.1"}`))
+	if assert.NotNil(t, m.Advisory) {
+		assert.Equal(t, "unknown", m.Advisory.State)
+	}
+
+	// Not an advisory: no status.
+	m = Parse(row("2026-11-28T03:27:14Z", "alice", `"Lunch at noon"`))
+	assert.Nil(t, m.Advisory)
 }
 
 func TestUnsafeLinksAreNotClickable(t *testing.T) {

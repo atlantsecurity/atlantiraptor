@@ -10,7 +10,9 @@ here once they are in an Atlantiraptor release.
 
 ## Am I affected? {#am-i-affected}
 
-Check your version with `atlantiraptor version`, or on **Server settings > Server
+The console answers this for you: every advisory in **Messages** shows
+whether the server you are signed in to is patched against it. You can
+also check your version with `atlantiraptor version`, or on **Server settings > Server
 updates**. If it is the same as or newer than **Fixed in**, the advisory
 does not affect you. Every advisory below is fixed in Atlantiraptor 1.0.0
 and later.
@@ -25,7 +27,11 @@ Your server checks this page's feed,
 `https://atlantsecurity.github.io/atlantiraptor/security/advisories/index.xml`,
 every 10 minutes (the `Server.Monitoring.RSSFeeds` server monitoring
 artifact). When a new advisory is published, every console user gets one
-notice with its title and a link here. Change the feed, the interval or
+notice with its title, a link here and whether the server is **Patched
+in this build** or **Still vulnerable** (see
+[Messages](/console/messages/#patch-status)). The server decides that from
+its own binary and release version, so the status changes by itself once
+it is updated. Change the feed, the interval or
 which users are notified in the artifact's parameters on **Server
 events**.
 

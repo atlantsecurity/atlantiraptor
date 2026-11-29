@@ -18,8 +18,10 @@ Parameters:
       </channel>
     </rss>
 
+  # The second item carries the advisory details of the Atlantiraptor
+  # feed (atl:*); they are passed on in the message.
   SecondRSS: |
-    <rss xmlns:atom="http://www.w3.org/2005/Atom" version="2.0">
+    <rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:atl="https://atlantsecurity.github.io/atlantiraptor/ns/advisory" version="2.0">
       <channel>
         <title>First article</title>
         <link>https://example.com/blog/</link>
@@ -35,6 +37,11 @@ Parameters:
           <link>https://www.example.com/blob/2.txt/</link>
           <pubDate>Fri, 10 Aug 2018 04:10:06 +0000</pubDate>
           <guid>https://www.example.com/blob/2.txt/</guid>
+          <description>Severity: High (8.1). Fixed in Atlantiraptor 9.0.0.</description>
+          <atl:id>CVE-2099-12345</atl:id>
+          <atl:severity>High</atl:severity>
+          <atl:fixedIn>9.0.0</atl:fixedIn>
+          <atl:upstreamFixed>0.99.0</atl:upstreamFixed>
         </item>
       </channel>
     </rss>

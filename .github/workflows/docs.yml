@@ -15,6 +15,7 @@ on:
     branches: [master]
     paths:
       - "docs/**"
+      - "services/advisories/advisories.yaml"
       - "artifacts/definitions/**"
       - "api/atlapi_openapi.go"
       - "bin/**"
