@@ -28,6 +28,13 @@ type networkView struct {
 	// probably a reverse proxy on this host, which makes every client
 	// look local and the lists ineffective.
 	ProxyWarning bool `json:"proxy_warning,omitempty"`
+	// GUI.forwarded_proxy_header, when the server sits behind a proxy.
+	// The header is believed only from trusted proxies.
+	ForwardedHeader string `json:"forwarded_header,omitempty"`
+	// The address this request came from (the proxy, when there is
+	// one) and whether it may set the forwarded header.
+	PeerIP      string `json:"peer_ip,omitempty"`
+	PeerTrusted bool   `json:"peer_trusted,omitempty"`
 }
 
 func networkHandler(config_obj *config_proto.Config) http.Handler {
@@ -52,6 +59,11 @@ func networkHandler(config_obj *config_proto.Config) http.Handler {
 		}
 
 		ip := authenticators.ClientIP(config_obj, r)
+		peer := authenticators.PeerIP(r)
+		forwarded := ""
+		if config_obj.GUI != nil {
+			forwarded = config_obj.GUI.ForwardedProxyHeader
+		}
 		view := func(p authenticators.NetworkPolicy) networkView {
 			v := networkView{Policy: p, BreakGlass: authenticators.AllowlistBreakGlass()}
 			if ip != nil {
@@ -60,6 +72,13 @@ func networkHandler(config_obj *config_proto.Config) http.Handler {
 			v.ProxyWarning = authenticators.BehindSameHostProxy(config_obj, ip) && r.Header.Get("X-Forwarded-For") != ""
 			if config_obj.GUI != nil {
 				v.StaticCIDRs = config_obj.GUI.AllowedCidr
+			}
+			if forwarded != "" {
+				v.ForwardedHeader = forwarded
+				if peer != nil {
+					v.PeerIP = peer.String()
+				}
+				v.PeerTrusted = authenticators.TrustedProxyByEntries(peer, p.TrustedProxies)
 			}
 			return v
 		}
@@ -86,6 +105,22 @@ func networkHandler(config_obj *config_proto.Config) http.Handler {
 			if err != nil {
 				groupsJSON(w, http.StatusBadRequest, map[string]string{"message": err.Error()})
 				return
+			}
+			// Behind a proxy, a trusted-proxy list that leaves out the
+			// proxy this request came through makes every address
+			// behind it unknown: with the console list on, that locks
+			// everyone out.
+			if forwarded != "" && p.Console.Enabled && (peer == nil || !peer.IsLoopback()) &&
+				!authenticators.TrustedProxyByEntries(peer, p.TrustedProxies) && !body.ConfirmLockout {
+				groupsJSON(w, http.StatusConflict, map[string]interface{}{
+					"message": "Your request came through " + peer.String() + ", which is not a trusted proxy. Behind it no address can be told apart, so the console list would lock you out.",
+					"code":    "would_lock_out",
+				})
+				return
+			}
+			if forwarded != "" && !authenticators.TrustedProxyByEntries(peer, p.TrustedProxies) {
+				// The admin's own address under the new list.
+				ip = nil
 			}
 			// Saving a console list that leaves out the admin's own
 			// address needs explicit confirmation.

@@ -109,6 +109,8 @@ func TestMFATrustKey(t *testing.T) {
 		{"configured proxy uses the entry it added", proxied, "127.0.0.1:5555",
 			map[string]string{"X-Forwarded-For": "198.51.100.66, 198.51.100.1"}, "198.51.100.1"},
 		{"configured proxy, header missing", proxied, "127.0.0.1:5555", nil, ""},
+		{"header from an untrusted peer is ignored", proxied, "203.0.113.50:5555",
+			map[string]string{"X-Forwarded-For": "198.51.100.1"}, ""},
 		{"ipv6", direct, "[2001:db8::1]:443", nil, "2001:db8::1"},
 		{"ipv4-mapped ipv6", direct, "[::ffff:203.0.113.9]:443", nil, "203.0.113.9"},
 	}

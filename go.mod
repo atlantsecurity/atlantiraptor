@@ -412,6 +412,8 @@ replace github.com/russross/blackfriday/v2 => github.com/Velocidex/blackfriday/v
 
 go 1.27.2
 
+toolchain go1.27.4
+
 // Needed for syntax highlighting VQL. Removes extra fat.
 replace github.com/alecthomas/chroma => github.com/Velocidex/chroma v0.6.8-0.20200418131129-82edc291369c
 

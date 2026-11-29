@@ -142,7 +142,8 @@ func ws_receive_client_messages(
 			len(message), message_info.RemoteAddr, message_info.Source)
 
 		if err := agentmtls.Get().CheckAgent(
-			req, message_info.Source, message_info.OrgId); err != nil {
+			req, message_info.Source, message_info.OrgId,
+			message_info.Authenticated); err != nil {
 			return send_error(ws, err, http.StatusForbidden)
 		}
 
@@ -284,7 +285,8 @@ func ws_send_client_messages(
 			len(message), message_info.RemoteAddr, message_info.Source)
 
 		if err := agentmtls.Get().CheckAgent(
-			req, message_info.Source, message_info.OrgId); err != nil {
+			req, message_info.Source, message_info.OrgId,
+			message_info.Authenticated); err != nil {
 			return send_error(ws, err, http.StatusForbidden)
 		}
 

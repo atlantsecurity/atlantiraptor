@@ -51,10 +51,14 @@ type NetworkList struct {
 }
 
 type NetworkPolicy struct {
-	Console   NetworkList `json:"console"`
-	API       NetworkList `json:"api"`
-	Updated   int64       `json:"updated,omitempty"`
-	UpdatedBy string      `json:"updated_by,omitempty"`
+	Console NetworkList `json:"console"`
+	API     NetworkList `json:"api"`
+	// Reverse proxies whose forwarded-address header is believed (IPs
+	// or CIDR ranges). Only used when GUI.forwarded_proxy_header is
+	// set. Empty means a proxy on this machine (loopback) only.
+	TrustedProxies []string `json:"trusted_proxies,omitempty"`
+	Updated        int64    `json:"updated,omitempty"`
+	UpdatedBy      string   `json:"updated_by,omitempty"`
 }
 
 var (
@@ -67,6 +71,7 @@ type compiledPolicy struct {
 	policy  NetworkPolicy
 	console []*net.IPNet
 	api     []*net.IPNet
+	proxies []*net.IPNet
 	err     error
 }
 
@@ -133,7 +138,11 @@ func ValidateNetworkPolicy(p NetworkPolicy) (NetworkPolicy, error) {
 	if err != nil {
 		return p, fmt.Errorf("API: %w", err)
 	}
-	p.Console.Entries, p.API.Entries = c, a
+	_, t, err := compileList(NetworkList{Entries: p.TrustedProxies})
+	if err != nil {
+		return p, fmt.Errorf("trusted proxies: %w", err)
+	}
+	p.Console.Entries, p.API.Entries, p.TrustedProxies = c, a, t
 	return p, nil
 }
 
@@ -157,6 +166,7 @@ func loadNetworkPolicy(root *config_proto.Config) *compiledPolicy {
 		result.policy = p
 		result.console, _, _ = compileList(p.Console)
 		result.api, _, _ = compileList(p.API)
+		result.proxies, _, _ = compileList(NetworkList{Entries: p.TrustedProxies})
 	}
 	netPolicyCache, netPolicyFetched = result, time.Now()
 	return result
@@ -235,6 +245,7 @@ func SaveNetworkPolicy(root *config_proto.Config, p NetworkPolicy, by string) (N
 	compiled := &compiledPolicy{policy: p}
 	compiled.console, _, _ = compileList(p.Console)
 	compiled.api, _, _ = compileList(p.API)
+	compiled.proxies, _, _ = compileList(NetworkList{Entries: p.TrustedProxies})
 	netPolicyCache, netPolicyFetched = compiled, time.Now()
 	return p, nil
 }
@@ -242,11 +253,20 @@ func SaveNetworkPolicy(root *config_proto.Config, p NetworkPolicy, by string) (N
 // ClientIP is the address a request came from. When the server is
 // configured to sit behind a proxy (GUI.forwarded_proxy_header), the
 // last entry of the last header line is used: the one the proxy itself
-// added. A configured but missing or unparsable header gives no address,
-// so the request is refused by any enabled list. Direct access to the
-// server port must then be blocked, or the header could be forged.
+// added. The header is believed only when the request comes from a
+// trusted proxy (NetworkPolicy.TrustedProxies, by default this machine):
+// anyone else could write it themselves to claim an allowed address or
+// one that recently passed 2FA. A request from anywhere else, or with a
+// missing or unparsable header, gives no address, so any enabled list
+// refuses it and no 2FA pass is remembered for it.
 func ClientIP(config_obj *config_proto.Config, r *http.Request) net.IP {
+	if direct, _ := r.Context().Value(directPeerKey{}).(bool); direct {
+		return parseHostIP(r.RemoteAddr)
+	}
 	if config_obj != nil && config_obj.GUI != nil && config_obj.GUI.ForwardedProxyHeader != "" {
+		if !TrustedProxy(parseHostIP(r.RemoteAddr)) {
+			return nil
+		}
 		lines := r.Header.Values(config_obj.GUI.ForwardedProxyHeader)
 		if len(lines) == 0 {
 			return nil
@@ -254,6 +274,49 @@ func ClientIP(config_obj *config_proto.Config, r *http.Request) net.IP {
 		parts := strings.Split(lines[len(lines)-1], ",")
 		return parseHostIP(strings.TrimSpace(parts[len(parts)-1]))
 	}
+	return parseHostIP(r.RemoteAddr)
+}
+
+type directPeerKey struct{}
+
+// WithDirectPeer marks a request that reached a listener no proxy sits
+// in front of (the console's own HTTPS port): its TCP peer is the client.
+func WithDirectPeer(r *http.Request) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), directPeerKey{}, true))
+}
+
+// TrustedProxy reports whether a TCP peer may set the forwarded-address
+// header: an address in NetworkPolicy.TrustedProxies or, when that list
+// is empty, loopback.
+func TrustedProxy(peer net.IP) bool {
+	if peer == nil {
+		return false
+	}
+	root, err := rootConfig()
+	if err != nil {
+		return peer.IsLoopback()
+	}
+	c := loadNetworkPolicy(root)
+	if c.err != nil || len(c.policy.TrustedProxies) == 0 {
+		return peer.IsLoopback()
+	}
+	return ipInNets(peer, c.proxies)
+}
+
+// TrustedProxyByEntries is TrustedProxy for a list that is about to be
+// saved (to warn an administrator before they lock themselves out).
+func TrustedProxyByEntries(peer net.IP, entries []string) bool {
+	if peer == nil {
+		return false
+	}
+	if len(entries) == 0 {
+		return peer.IsLoopback()
+	}
+	return IPAllowedByEntries(peer, entries)
+}
+
+// PeerIP is the TCP peer of a request, ignoring any forwarded header.
+func PeerIP(r *http.Request) net.IP {
 	return parseHostIP(r.RemoteAddr)
 }
 

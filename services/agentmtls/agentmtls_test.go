@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -316,7 +317,7 @@ func TestBlock(t *testing.T) {
 	if v := f.service.classify(f.selfSigned(a)); v.OK {
 		t.Fatalf("blocked agent accepted: %+v", v)
 	}
-	if err := f.service.CheckAgent(nil, a.id, ""); !errors.Is(err, ErrBlocked) {
+	if err := f.service.CheckAgent(nil, a.id, "", true); !errors.Is(err, ErrBlocked) {
 		t.Fatalf("CheckAgent: %v", err)
 	}
 
@@ -351,10 +352,10 @@ func TestEnforceNeedsReadyAgents(t *testing.T) {
 		r.TLS = &tls.ConnectionState{PeerCertificates: certs}
 		return r
 	}
-	if err := f.service.CheckAgent(req(f.selfSigned(ready)), ready.id, "root"); err != nil {
+	if err := f.service.CheckAgent(req(f.selfSigned(ready)), ready.id, "root", true); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.service.CheckAgent(req(nil), old.id, "root"); err != nil {
+	if err := f.service.CheckAgent(req(nil), old.id, "root", true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -381,8 +382,37 @@ func TestEnforceNeedsReadyAgents(t *testing.T) {
 	}
 
 	// Another agent's certificate on this agent's messages.
-	if err := f.service.CheckAgent(req(f.selfSigned(ready)), old.id, "root"); err == nil {
+	if err := f.service.CheckAgent(req(f.selfSigned(ready)), old.id, "root", true); err == nil {
 		t.Fatal("mismatched certificate accepted in enforce mode")
+	}
+}
+
+// Unauthenticated messages (enrollment requests) carry a source the
+// sender chose, so they must not add agents to the readiness view.
+func TestUnauthenticatedMessagesNotRecorded(t *testing.T) {
+	f := newFixture(t)
+	f.set(ModeWarn, true, true)
+
+	for i := 0; i < 50; i++ {
+		source := fmt.Sprintf("C.%016x", i)
+		if err := f.service.CheckAgent(nil, source, "root", false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status := f.service.Status(context.Background())
+	if status.Counts.Seen != 0 || status.WouldRefuse != 0 {
+		t.Fatalf("unauthenticated messages recorded: %+v would refuse %v",
+			status.Counts, status.WouldRefuse)
+	}
+
+	// Blocked agents are still refused before authentication.
+	a := newAgent(t)
+	f.enroll(a)
+	if _, err := f.service.Block(context.Background(), a.id, "", "", "", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.CheckAgent(nil, a.id, "root", false); !errors.Is(err, ErrBlocked) {
+		t.Fatalf("blocked agent not refused: %v", err)
 	}
 }
 
@@ -440,7 +470,7 @@ func TestHandshake(t *testing.T) {
 	base := &tls.Config{Certificates: []tls.Certificate{*f.server}, MinVersion: tls.VersionTLS12}
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		source := r.Header.Get("X-Agent")
-		if err := f.service.CheckAgent(r, source, "root"); err != nil {
+		if err := f.service.CheckAgent(r, source, "root", true); err != nil {
 			http.Error(w, err.Error(), http.StatusForbidden)
 			return
 		}

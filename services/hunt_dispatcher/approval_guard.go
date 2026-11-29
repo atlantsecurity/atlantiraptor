@@ -249,3 +249,21 @@ func apiKeyOwner(id string) (string, error) {
 	// Unknown key: refuse rather than guess.
 	return "", errors.New("unknown API key")
 }
+
+// CheckApprovalAllowsLaunch refuses to launch a hunt's collection on a
+// client (hunt_add) while the hunt waits for approval or after it was
+// rejected. Starting the hunt is guarded by checkApprovalMutation;
+// this closes the path that schedules the hunt's request on clients
+// one by one without starting it.
+func CheckApprovalAllowsLaunch(hunt *api_proto.Hunt) error {
+	if hunt == nil {
+		return nil
+	}
+	if utils.InString(hunt.Tags, approvalPendingTag) {
+		return fmt.Errorf("%w: this request is waiting for approval", ErrApproval)
+	}
+	if hasTagWithPrefix(hunt.Tags, approvalRejectedByTag) {
+		return fmt.Errorf("%w: a rejected request can't be launched", ErrApproval)
+	}
+	return nil
+}
