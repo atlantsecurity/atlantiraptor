@@ -3,18 +3,18 @@
 # services/selfupdate).
 #
 # 1. build-sign (Linux): build the Windows server binary with the GUI,
-#    then Authenticode-sign it with Azure Artifact Signing.
+#    then Authenticode-sign it with Azure Artifact Signing (master only).
 # 2. verify-publish (Windows): check the signature with the exact code
 #    the servers' updater uses, then create the GitHub release with the
 #    binary and SHA256SUMS.
 #
-# Signing needs a one-time Azure setup (an app registration with a
-# federated credential for this repository's master branch and the
+# Signing uses OpenID Connect, no secrets: an Entra app registration with
+# a federated credential for this repository's master branch and the
 # "Artifact Signing Certificate Profile Signer" role on the
-# atlant-public-trust profile), stored as repository variables
-# AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID. Until then
-# this workflow only prints how to set it up; releases can still be
-# published from a developer PC with scripts/publish-release.ps1.
+# atlant-public-trust profile, named by the repository variables
+# AZURE_CLIENT_ID and AZURE_TENANT_ID. scripts/setup-release-signing.ps1
+# sets all of that up once. Without it the binary is still built (so a
+# broken build shows up here) but nothing is signed or published.
 name: Release
 
 on:
@@ -38,21 +38,16 @@ permissions:
   contents: read
 
 jobs:
-  not-configured:
-    if: vars.AZURE_CLIENT_ID == ''
-    runs-on: ubuntu-latest
-    steps:
-      - run: |
-          echo "::notice title=Release skipped::Azure Artifact Signing is not configured for GitHub Actions (repository variables AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID). Publish from a developer PC with scripts/publish-release.ps1, or see the header of .github/workflows/release.yml."
-
   build-sign:
-    if: vars.AZURE_CLIENT_ID != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
+    env:
+      SIGN: ${{ vars.AZURE_CLIENT_ID != '' && github.ref == 'refs/heads/master' }}
     outputs:
       version: ${{ steps.version.outputs.version }}
+      signed: ${{ env.SIGN }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
@@ -115,14 +110,23 @@ jobs:
               -X www.velocidex.com/golang/velociraptor/config.ci_run_url=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
             ./bin/
 
+      - name: Signing not configured
+        if: env.SIGN != 'true'
+        run: |
+          echo "::warning title=Release not published::Built only. Signing runs on master once AZURE_CLIENT_ID and AZURE_TENANT_ID are set (pwsh -File scripts/setup-release-signing.ps1)."
+
+      # The app only holds a role on the certificate profile, not on a
+      # subscription, so sign in at tenant level.
       - name: Sign in to Azure
+        if: env.SIGN == 'true'
         uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: true
 
       - name: Sign
+        if: env.SIGN == 'true'
         run: |
           set -euo pipefail
           curl -fsSL -o /tmp/jsign.jar https://github.com/ebourg/jsign/releases/download/7.1/jsign-7.1.jar
@@ -138,6 +142,7 @@ jobs:
 
   verify-publish:
     needs: build-sign
+    if: needs.build-sign.outputs.signed == 'true'
     runs-on: windows-2022
     permissions:
       contents: write
