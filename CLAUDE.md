@@ -60,10 +60,11 @@ scripts/sign-agents.sh -n "Atlant SIEM Agent" -r build/Release/siem-agent
   `Atlantiraptor-windows-amd64.exe` built with
   `-X www.velocidex.com/golang/velociraptor/config.release_version=x.y.z` (otherwise it is a
   development build that never auto-updates), signed, plus a `SHA256SUMS` file.
-  `.github/workflows/release.yml` publishes one per merge to master once Azure federated
-  credentials are configured; until then run `pwsh -File scripts/publish-release.ps1` on the
-  developer PC (build -> sign -> verify -> `gh release create`). Servers refuse any binary
-  that isn't Authenticode-signed by Atlant Security EOOD and trusted by Windows.
+  `.github/workflows/release.yml` publishes one per merge to master (OIDC sign-in to Azure, set up
+  once with `scripts/setup-release-signing.ps1`; repository variables `AZURE_CLIENT_ID`,
+  `AZURE_TENANT_ID`). Servers refuse any binary that isn't Authenticode-signed by Atlant Security
+  EOOD and trusted by Windows. `scripts/publish-release.ps1` (build -> sign -> verify ->
+  `gh release create` on the developer PC) is only a fallback when the workflow is broken.
 - Agent upgrades (`services/agentupdate`, console Admin > Server updates > Agent updates, docs in
   `docs/site/content/deployment/updates.md`): after a server update the server hosts the same
   release's signed Windows binary as tool `AtlantiraptorAgentWindows` and schedules
