@@ -132,7 +132,7 @@ jobs:
           curl -fsSL -o /tmp/jsign.jar https://github.com/ebourg/jsign/releases/download/7.1/jsign-7.1.jar
           printf '#!/bin/sh\nexec java -jar /tmp/jsign.jar "$@"\n' | sudo tee /usr/local/bin/jsign >/dev/null
           sudo chmod +x /usr/local/bin/jsign
-          scripts/sign-agents.sh -n "Atlantiraptor" dist/release/Atlantiraptor-windows-amd64.exe
+          bash scripts/sign-agents.sh -n "Atlantiraptor" dist/release/Atlantiraptor-windows-amd64.exe
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
