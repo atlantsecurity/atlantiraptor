@@ -168,7 +168,11 @@ func sortedKeys(set map[string]bool) []string {
 func (self *IOCSweepTestSuite) TestAlertsOnlyForMatches() {
 	t := self.T()
 
-	dir := t.TempDir()
+	// The temporary directory can be given as a Windows short path
+	// (C:\Users\RUNNER~1\...), which glob() does not walk: use its
+	// real name.
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
 	malware := []byte("pretend this is malware")
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "dropper.bin"), malware, 0600))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("an ordinary file"), 0600))
