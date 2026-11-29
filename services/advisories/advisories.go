@@ -6,7 +6,7 @@
 // together with, or after, its fix, so every advisory in the embedded
 // list is fixed in this build. An advisory published after this build
 // was made is not in the list: then the "fixed in" release the feed
-// names is compared with this build's release version.
+// names is compared with the release version of this build.
 package advisories
 
 import (
