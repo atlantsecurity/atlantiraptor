@@ -23,6 +23,24 @@ The search box finds messages by text, CVE number or sender.
 The same message delivered several times, for example one advisory sent
 once per organization, shows once with a count.
 
+## Is this server patched? {#patch-status}
+
+Every security advisory says whether the server you are signed in to is
+patched against it:
+
+| Status | Meaning |
+|---|---|
+| **Patched in this build** | The running server binary includes the fix. |
+| **Still vulnerable** | The fix is in a newer Atlantiraptor release than the one this server runs. Update under **Server settings > Server updates**. |
+| **Patch status unknown** | The message does not say which release fixes it, for example an advisory another user forwarded. |
+
+The server works this out from its own binary each time you open your
+messages, not from the text of the advisory: every release carries the
+list of advisories it fixes, and an advisory published after the release
+was built is compared with the release that fixes it. So an advisory
+turns to **Patched** as soon as the server runs a release with the fix.
+The **Security** tab also shows how many advisories are still open.
+
 ## Reading and tidying up
 
 - Click a message to read all of it. It is then marked as read.

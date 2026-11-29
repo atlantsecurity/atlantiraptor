@@ -41,6 +41,7 @@ import (
 	"www.velocidex.com/golang/velociraptor/paths/artifacts"
 	"www.velocidex.com/golang/velociraptor/result_sets"
 	"www.velocidex.com/golang/velociraptor/services"
+	"www.velocidex.com/golang/velociraptor/services/advisories"
 	"www.velocidex.com/golang/velociraptor/utils"
 )
 
@@ -84,6 +85,10 @@ var (
 	linkFields     = []string{"link", "url", "href"}
 	dateFields     = []string{"date", "pubDate", "published", "time", "timestamp"}
 	severityFields = []string{"severity", "level", "priority"}
+
+	// Advisory details the security advisory feed adds to a message
+	// (Server.Monitoring.RSSFeeds).
+	advisoryFields = map[string]bool{"advisory_id": true, "fixed_in": true, "upstream_fixed": true}
 )
 
 // A raw row of the notifications result set.
@@ -119,7 +124,12 @@ type Message struct {
 	Category  string   `json:"category"`
 	CVEs      []string `json:"cves,omitempty"`
 	Fields    []Field  `json:"fields,omitempty"`
-	Raw       string   `json:"raw"`
+
+	// For a security advisory: whether the running build is patched
+	// against it. Worked out each time the messages are read, so it
+	// changes as soon as the server runs a release with the fix.
+	Advisory *advisories.Status `json:"advisory,omitempty"`
+	Raw      string             `json:"raw"`
 
 	FirstSeen int64 `json:"first_seen"`
 	LastSeen  int64 `json:"last_seen"`
@@ -324,6 +334,17 @@ func Parse(row *Row) *Message {
 		}
 	}
 
+	advisory := map[string]string{}
+	for _, k := range dict.Keys() {
+		if name := strings.ToLower(k); advisoryFields[name] && !used[k] {
+			v, _ := dict.Get(k)
+			if s := strings.TrimSpace(stringify(v)); s != "" {
+				advisory[name] = s
+				used[k] = true
+			}
+		}
+	}
+
 	for _, k := range dict.Keys() {
 		if used[k] {
 			continue
@@ -350,7 +371,7 @@ func Parse(row *Row) *Message {
 	}
 
 	seen := map[string]bool{}
-	for _, c := range cveRegex.FindAllString(msg.Title+" "+msg.Summary, -1) {
+	for _, c := range cveRegex.FindAllString(advisory["advisory_id"]+" "+msg.Title+" "+msg.Summary, -1) {
 		c = strings.ToUpper(c)
 		if !seen[c] {
 			seen[c] = true
@@ -370,6 +391,18 @@ func Parse(row *Row) *Message {
 		}
 	}
 	msg.Category = category
+
+	if category == CategorySecurity {
+		msg.Advisory = advisoryStatus(msg, advisory)
+		if a, ok := knownAdvisory(msg); ok {
+			if msg.Summary == "" {
+				msg.Summary = strings.TrimSpace(a.Summary)
+			}
+			if severity == "" {
+				severity = normalizeSeverity(a.Severity)
+			}
+		}
+	}
 
 	if severity == "" {
 		text := msg.Title + " " + msg.Summary
@@ -395,6 +428,36 @@ func Parse(row *Row) *Message {
 		msg.ID = shortHash("content", from, msg.Raw)
 	}
 	return msg
+}
+
+// advisoryStatus says whether this build is patched against the
+// advisory a message is about. Only the server's own messages (the
+// advisory feed) are believed about the release that fixes it: any user
+// can message any other user, and must not be able to make an advisory
+// look patched.
+func advisoryStatus(msg *Message, fields map[string]string) *advisories.Status {
+	claim := advisories.Claim{IDs: msg.CVEs}
+	if id := fields["advisory_id"]; id != "" {
+		claim.IDs = append([]string{id}, claim.IDs...)
+	}
+	if !msg.FromUser {
+		claim.FixedIn = fields["fixed_in"]
+		claim.UpstreamFixed = fields["upstream_fixed"]
+	}
+	status, ok := advisories.StatusOf(claim)
+	if !ok {
+		return nil
+	}
+	return &status
+}
+
+func knownAdvisory(msg *Message) (advisories.Advisory, bool) {
+	for _, id := range msg.CVEs {
+		if a, ok := advisories.Lookup(id); ok {
+			return a, true
+		}
+	}
+	return advisories.Advisory{}, false
 }
 
 func normalizeSeverity(s string) string {

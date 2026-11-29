@@ -3,10 +3,17 @@
 # /security/advisories/index.xml that servers poll
 # (Server.Monitoring.RSSFeeds) to notify their users.
 #
+# This file is also compiled into every binary (services/advisories), and
+# the console uses that copy to show whether the running build is patched:
+# a build counts every entry listed here as fixed in itself. So add an
+# entry only together with, or after, the fix, and set fixed_in to the
+# first Atlantiraptor release that carries it. Servers built before the
+# entry existed compare their release version with fixed_in from the feed.
+#
 # Most entries are vulnerabilities in code Atlantiraptor inherits from
-# Velociraptor. Add an entry once the fix is in an Atlantiraptor release
-# and set fixed_in to that release. id is the CVE (or another stable id):
-# it is the feed item's guid and the page anchor, so never change it.
+# Velociraptor (upstream_fixed is the upstream release with the fix).
+# id is the CVE (or another stable id): it is the feed item's guid and
+# the page anchor, so never change it.
 advisories:
   - id: CVE-2026-132797
     title: "Child orgs can use secrets in root org unconditionally"

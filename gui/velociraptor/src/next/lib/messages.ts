@@ -7,6 +7,21 @@ import * as api from './api';
 export type Severity = 'critical' | 'warning' | 'info';
 export type Category = 'security' | 'announcement' | 'message';
 
+// Whether this server's build is patched against a security advisory.
+// The server works it out from the running binary each time the
+// messages are read: advisories compiled into the build are fixed in
+// it; newer ones compare the release that fixes them with the running
+// release.
+export type PatchState = 'patched' | 'vulnerable' | 'unknown';
+
+export interface AdvisoryStatus {
+  state: PatchState;
+  fixed_in?: string;
+  upstream_fixed?: string;
+  running?: string; // "" for a development build
+  reason: string;
+}
+
 export interface UserMessage {
   id: string;
   title: string;
@@ -20,6 +35,7 @@ export interface UserMessage {
   category: Category;
   cves?: string[];
   fields?: { key: string; value: string }[];
+  advisory?: AdvisoryStatus;
   raw: string;
   first_seen: number;
   last_seen: number;
@@ -92,4 +108,16 @@ export const SEVERITY_LABEL: Record<Severity, string> = {
   critical: 'Critical',
   warning: 'Important',
   info: 'Info',
+};
+
+export const PATCH_LABEL: Record<PatchState, string> = {
+  patched: 'Patched in this build',
+  vulnerable: 'Still vulnerable',
+  unknown: 'Patch status unknown',
+};
+
+export const PATCH_TONE: Record<PatchState, 'ok' | 'bad' | 'neutral'> = {
+  patched: 'ok',
+  vulnerable: 'bad',
+  unknown: 'neutral',
 };

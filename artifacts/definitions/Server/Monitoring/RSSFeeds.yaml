@@ -5,7 +5,9 @@ description: |
 
   By default this artifact follows the Atlantiraptor security
   advisories feed, so every console user is told once about each new
-  advisory.
+  advisory. Items of that feed also say which Atlantiraptor release
+  fixes the advisory; the console compares that with the running
+  release and shows the advisory as patched or still vulnerable.
 
   The server runs its server monitoring artifacts in every org, but
   console notices belong to the user, not the org. So only the root org
@@ -61,7 +63,13 @@ export: |
         SELECT guid,
                title,
                link,
-               timestamp(string=pubDate) AS pubDate
+               timestamp(string=pubDate) AS pubDate,
+               get(field="description") AS description,
+               // Advisory details of the Atlantiraptor feed (atl:*).
+               get(field="id") AS advisory_id,
+               get(field="severity") AS severity,
+               get(field="fixedIn") AS fixed_in,
+               get(field="upstreamFixed") AS upstream_fixed
         FROM foreach(row=XML.rss.channel.item, column="_value")
         WHERE now() - AgeSeconds < pubDate.Unix
       })
@@ -89,7 +97,10 @@ sources:
       },
                  query={
         SELECT *,
-               Send(Message=dict(title=title, link=link, date=pubDate)) AS Users
+               Send(Message=dict(title=title, link=link, date=pubDate,
+                 summary=description, advisory_id=advisory_id,
+                 severity=severity, fixed_in=fixed_in,
+                 upstream_fixed=upstream_fixed)) AS Users
         FROM GetRSS(URLs=URLs)
         WHERE NOT get(item=m, field=guid)
           AND set(item=m,
