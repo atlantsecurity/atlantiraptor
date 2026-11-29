@@ -50,9 +50,17 @@ your SIEM.
 When the console is behind a proxy or load balancer, every request seems to
 come from the proxy. Set `GUI.forwarded_proxy_header` (for example
 `X-Forwarded-For`) in the server configuration so the server sees the real
-client address; the page warns you when it detects this situation. Only do
-this when the proxy is the only way to reach the console, since clients can
-otherwise send the header themselves.
+client address; the page warns you when it detects this situation.
+
+The server only believes that header on requests from a **trusted proxy**.
+By default that is a proxy on the server machine itself (127.0.0.1). If your
+proxy or load balancer runs on another machine, add its address or range
+under **Trusted proxies** on the Network access page (the page offers to add
+the address it was reached through). Requests from any other address count
+as having no known address: the lists refuse them when enabled, and a
+passed two-factor check is never remembered for them. That way a visitor who
+reaches the server directly can't fake an allowed address by sending the
+header themselves.
 
 ## If you lock yourself out
 

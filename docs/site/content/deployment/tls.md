@@ -122,7 +122,10 @@ browsers trust. Recommended setup:
 - Tell the server which header carries the real client address, so audit
   logs and [network access lists](/deployment/network-access/) see users'
   addresses instead of the proxy's: `GUI.forwarded_proxy_header`, for
-  example `X-Forwarded-For`.
+  example `X-Forwarded-For`. If the proxy runs on another machine, add it
+  under [Trusted proxies](/deployment/network-access/#behind-a-reverse-proxy):
+  the header is believed only from trusted proxies (by default the server
+  itself).
 - Allow WebSockets and long-lived connections.
 
 For the **frontend** (agents), prefer a TCP (layer 4) pass-through so the

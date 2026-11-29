@@ -42,6 +42,13 @@ func TestClientIPUsesOnlyLastForwardedEntry(t *testing.T) {
 		t.Errorf("without a configured proxy header the socket address must be used, got %v", got)
 	}
 	cfg := &config_proto.Config{GUI: &config_proto.GUIConfig{ForwardedProxyHeader: "X-Forwarded-For"}}
+	// The header from a peer that isn't a trusted proxy is ignored: a
+	// client could write it to claim any address.
+	if ip := ClientIP(cfg, r); ip != nil {
+		t.Errorf("header from an untrusted peer must give no address, got %v", ip)
+	}
+	// From a trusted proxy (by default this machine) it is used.
+	r.RemoteAddr = "127.0.0.1:5555"
 	if got := ClientIP(cfg, r).String(); got != "203.0.113.9" {
 		t.Errorf("expected the proxy-added (last) entry, got %v", got)
 	}
@@ -88,5 +95,26 @@ func TestDeniedKeyGroupsIPv6(t *testing.T) {
 	b := deniedKey("console", net.ParseIP("2001:db8::ffff"))
 	if a != b {
 		t.Errorf("addresses in one /64 should share a key: %v %v", a, b)
+	}
+}
+
+func TestTrustedProxyByEntries(t *testing.T) {
+	// No list: only a proxy on this machine.
+	if !TrustedProxyByEntries(net.ParseIP("127.0.0.1"), nil) || !TrustedProxyByEntries(net.ParseIP("::1"), nil) {
+		t.Error("loopback must be trusted by default")
+	}
+	if TrustedProxyByEntries(net.ParseIP("10.0.0.5"), nil) || TrustedProxyByEntries(nil, nil) {
+		t.Error("only loopback is trusted by default")
+	}
+	// A list replaces the default.
+	list := []string{"10.0.0.0/24"}
+	if !TrustedProxyByEntries(net.ParseIP("10.0.0.5"), list) {
+		t.Error("listed proxy refused")
+	}
+	if TrustedProxyByEntries(net.ParseIP("10.0.1.5"), list) || TrustedProxyByEntries(net.ParseIP("127.0.0.1"), list) {
+		t.Error("unlisted proxy trusted")
+	}
+	if _, err := ValidateNetworkPolicy(NetworkPolicy{TrustedProxies: []string{"bogus"}}); err == nil {
+		t.Error("bad trusted proxy accepted")
 	}
 }

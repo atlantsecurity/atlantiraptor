@@ -23,14 +23,17 @@ function Editor({ view }: { view: NetworkView }) {
   const save = useSaveNetworkPolicy();
   const [consoleList, setConsole] = useState<Draft>(toDraft(view.policy.console ?? { enabled: false, entries: [] }));
   const [apiList, setApi] = useState<Draft>(toDraft(view.policy.api ?? { enabled: false, entries: [] }));
+  const [proxiesText, setProxiesText] = useState((view.policy.trusted_proxies ?? []).join('\n'));
   const [confirming, setConfirming] = useState<string | null>(null);
 
   const policy: NetworkPolicy = {
     console: { enabled: consoleList.enabled, entries: splitEntries(consoleList.text) },
     api: { enabled: apiList.enabled, entries: splitEntries(apiList.text) },
+    trusted_proxies: splitEntries(proxiesText),
   };
-  const problems = [...policy.console.entries, ...policy.api.entries].map(entryProblem).filter(Boolean) as string[];
-  const ownCovered = view.your_ip_is_local || !policy.console.enabled || coveredBy(view.your_ip, policy.console.entries) !== false;
+  const problems = [...policy.console.entries, ...policy.api.entries, ...(policy.trusted_proxies ?? [])].map(entryProblem).filter(Boolean) as string[];
+  const ownCovered = view.your_ip_is_local || !policy.console.enabled ||
+    (!!view.your_ip && coveredBy(view.your_ip, policy.console.entries) !== false);
 
   const submit = (confirm = false) => save.mutate({ policy, confirm_lockout: confirm }, {
     onSuccess: () => { toast.success('Network access saved'); setConfirming(null); },
@@ -61,9 +64,11 @@ function Editor({ view }: { view: NetworkView }) {
             <Globe className="tw:size-4 tw:text-muted" />
             <span>Your address: <Mono className="tw:font-medium">{view.your_ip || 'unknown'}</Mono></span>
             {view.your_ip_is_local ? <Badge tone="ok">this server: always allowed</Badge>
+              : !view.your_ip && policy.console.enabled ? <Badge tone="bad">unknown: the console list would refuse you</Badge>
               : ownCovered ? <Badge tone="ok">allowed by the console list</Badge>
               : <Badge tone="bad">not in the console list: saving would lock you out</Badge>}
             {view.proxy_warning && <Badge tone="bad">Requests arrive from localhost through a proxy: set GUI.forwarded_proxy_header in the server config, or the lists can't tell clients apart</Badge>}
+            {view.forwarded_header && !view.peer_trusted && view.peer_ip && <Badge tone="bad">This page reached the server through {view.peer_ip}, which is not a trusted proxy: add it under Trusted proxies</Badge>}
             {view.break_glass_active && <Badge tone="warn">ATLANTIRAPTOR_DISABLE_ALLOWLIST is set: lists are not enforced</Badge>}
             {view.policy.updated ? <span className="tw:ml-auto tw:text-2xs tw:text-muted">Last changed by {view.policy.updated_by} {new Date(view.policy.updated * 1000).toLocaleString()}</span> : null}
           </div>
@@ -75,6 +80,28 @@ function Editor({ view }: { view: NetworkView }) {
           <ListCard title="Integration API" subtitle="/api/atl/v1, used by SIEM and SOAR tools with API keys. Each key can also have its own list (Server settings › API keys)."
             draft={apiList} onChange={setApi} yourIp={view.your_ip} />
         </div>
+
+        <Card>
+          <CardHeader icon={<Network className="tw:size-4" />} title="Trusted proxies"
+            subtitle="Reverse proxies or load balancers allowed to tell the server a visitor's address." />
+          <div className={cn('tw:px-4 tw:pb-4 tw:space-y-2', !view.forwarded_header && 'tw:opacity-60')}>
+            <p className="tw:text-xs tw:text-muted">
+              {view.forwarded_header
+                ? <>The server reads each visitor's address from the <Mono>{view.forwarded_header}</Mono> header, but only on requests from these proxies. Requests from anywhere else count as an unknown address, so a visitor can't fake one.</>
+                : <>Only used when the server sits behind a reverse proxy (<Mono>GUI.forwarded_proxy_header</Mono> in the server config). This server doesn't use one, so this list has no effect.</>}
+            </p>
+            <Textarea rows={4} className="tw:font-mono tw:text-xs" value={proxiesText}
+              onChange={e => setProxiesText(e.target.value)}
+              placeholder={'Leave empty for a proxy on this server (127.0.0.1)\nor list your load balancer or proxy, for example:\n10.0.0.10\n10.0.1.0/24'} />
+            <div className="tw:flex tw:flex-wrap tw:items-center tw:gap-2 tw:text-2xs tw:text-muted">
+              <span>{splitEntries(proxiesText).length === 0 ? 'Empty: only a proxy on this server is trusted.' : `${splitEntries(proxiesText).length} trusted`}</span>
+              {view.forwarded_header && view.peer_ip && !splitEntries(proxiesText).includes(view.peer_ip) && (
+                <button type="button" className="tw:text-accent tw:hover:underline"
+                  onClick={() => setProxiesText([...splitEntries(proxiesText), view.peer_ip!].join('\n'))}>Add the proxy this page came through ({view.peer_ip})</button>
+              )}
+            </div>
+          </div>
+        </Card>
 
         {problems.length > 0 && <div className="tw:text-xs tw:text-bad">{problems.join(' · ')}</div>}
 

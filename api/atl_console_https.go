@@ -248,6 +248,6 @@ func directHandler(config_obj *config_proto.Config, h http.Handler) http.Handler
 		}
 		r.Header.Del(hdr)
 		r.Header.Set(hdr, host)
-		h.ServeHTTP(w, r)
+		h.ServeHTTP(w, authenticators.WithDirectPeer(r))
 	})
 }

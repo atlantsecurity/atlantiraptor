@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from './api';
 
 export interface NetworkList { enabled: boolean; entries: string[] }
-export interface NetworkPolicy { console: NetworkList; api: NetworkList; updated?: number; updated_by?: string }
+export interface NetworkPolicy { console: NetworkList; api: NetworkList; trusted_proxies?: string[]; updated?: number; updated_by?: string }
 export interface NetworkView {
   policy: NetworkPolicy;
   your_ip: string;
@@ -12,6 +12,9 @@ export interface NetworkView {
   break_glass_active: boolean;
   static_cidrs?: string[];
   proxy_warning?: boolean;
+  forwarded_header?: string;
+  peer_ip?: string;
+  peer_trusted?: boolean;
 }
 
 export function useNetworkPolicy() {
