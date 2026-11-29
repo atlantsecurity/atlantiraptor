@@ -385,6 +385,17 @@ func (self *AddToHuntFunction) Call(ctx context.Context,
 
 	principal := vql_subsystem.GetPrincipal(scope)
 
+	// Running the hunt's request on this client: the caller must be
+	// allowed to collect it, and the hunt must not be waiting for
+	// approval (add_guard.go).
+	if arg.FlowId == "" {
+		err = checkHuntAddAllowed(ctx, scope, config_obj, arg.HuntId, arg.ClientId)
+		if err != nil {
+			scope.Log("hunt_add: %v", err)
+			return vfilter.Null{}
+		}
+	}
+
 	// Relaunch the collection.
 	if arg.Relaunch {
 		hunt_dispatcher, err := services.GetHuntDispatcher(config_obj)

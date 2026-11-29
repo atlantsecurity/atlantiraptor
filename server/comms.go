@@ -373,7 +373,8 @@ func receive_client_messages(
 
 			// Blocked agents and certificates of other agents.
 			if err := agentmtls.Get().CheckAgent(
-				req, message_info.Source, message_info.OrgId); err != nil {
+				req, message_info.Source, message_info.OrgId,
+				message_info.Authenticated); err != nil {
 				server_obj.Debug("Refusing %v: %v", message_info.Source, err)
 				http.Error(w, "", http.StatusForbidden)
 				return
@@ -546,7 +547,8 @@ func send_client_messages(
 			}
 
 			if err := agentmtls.Get().CheckAgent(
-				req, message_info.Source, message_info.OrgId); err != nil {
+				req, message_info.Source, message_info.OrgId,
+				message_info.Authenticated); err != nil {
 				server_obj.Debug("Refusing %v: %v", message_info.Source, err)
 				http.Error(w, "", http.StatusForbidden)
 				return

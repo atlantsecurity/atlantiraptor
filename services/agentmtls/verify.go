@@ -240,7 +240,14 @@ var ErrBlocked = errors.New("agent is blocked")
 // it refuses blocked agents (in every mode), refuses connections
 // whose certificate belongs to another agent (Enforce), and records
 // what the agent presented for the readiness view.
-func (self *Service) CheckAgent(req *http.Request, source, org_id string) error {
+//
+// Only authenticated messages are recorded: the source of an
+// unauthenticated message (an enrollment request) is whatever the
+// sender wrote, so recording it would let anyone who can reach the
+// agent port add any number of made-up agents to the readiness view
+// (and grow it without limit).
+func (self *Service) CheckAgent(req *http.Request, source, org_id string,
+	authenticated bool) error {
 	base := utils.ClientIdFromSource(source)
 	if self.IsBlocked(base) {
 		return ErrBlocked
@@ -269,7 +276,7 @@ func (self *Service) CheckAgent(req *http.Request, source, org_id string) error 
 
 	self.mu.Lock()
 	mode := self.effectiveModeLocked()
-	if mode != ModeOff {
+	if mode != ModeOff && authenticated {
 		self.seen[base] = &seenAgent{
 			OrgId: org_id, Kind: kind, LastSeen: self.now().Unix(), Remote: remote,
 		}
