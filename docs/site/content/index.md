@@ -10,7 +10,12 @@ them a question at once ("has anyone visited this website?"), collect
 files and evidence from any of them, and cut an infected computer off the
 network in a couple of clicks.
 
-![The Atlantiraptor dashboard](/images/dashboard.webp "The dashboard: Rapid hunt, open alerts, connected computers and running hunts at a glance.")
+<figure>
+<video controls preload="metadata" playsinline src="/images/atlantiraptor-demo.mp4">
+<a href="/images/atlantiraptor-demo.mp4">Watch the Atlantiraptor demo video</a>
+</video>
+<figcaption>Atlantiraptor in action: a short tour of the console.</figcaption>
+</figure>
 
 ## New here? Start with these four steps
 
