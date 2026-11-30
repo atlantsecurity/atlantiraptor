@@ -38,14 +38,17 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-function Az {
+foreach ($cmd in 'az', 'gh') {
+    if (-not (Get-Command $cmd -CommandType Application -ErrorAction SilentlyContinue)) { throw "$cmd not found on PATH" }
+}
+
+# Runs the Azure CLI and returns its JSON output as objects. Not named
+# "Az": PowerShell picks a function before a program of the same name,
+# so the call below would run this function again, forever.
+function Invoke-AzJson {
     $out = & az @args --only-show-errors -o json
     if ($LASTEXITCODE -ne 0) { throw "az $($args -join ' ') failed" }
     if ($out) { return ($out | Out-String | ConvertFrom-Json) }
-}
-
-foreach ($cmd in 'az', 'gh') {
-    if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) { throw "$cmd not found on PATH" }
 }
 gh auth status *> $null
 if ($LASTEXITCODE -ne 0) { throw 'gh is not signed in: run gh auth login' }
@@ -55,13 +58,13 @@ if ($LASTEXITCODE -ne 0) {
     & az login --tenant $Tenant --only-show-errors | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'az login failed' }
 }
-$tenantId = (Az account show).tenantId
+$tenantId = (Invoke-AzJson account show).tenantId
 
 # 1. The certificate profile, in whichever subscription holds the account.
 Write-Host "Looking for Artifact Signing account $Account..."
 $accountId = $null
-foreach ($sub in (Az account list --query "[?tenantId=='$tenantId']")) {
-    $found = Az resource list --subscription $sub.id --resource-type Microsoft.CodeSigning/codeSigningAccounts --name $Account
+foreach ($sub in (Invoke-AzJson account list --query "[?tenantId=='$tenantId']")) {
+    $found = Invoke-AzJson resource list --subscription $sub.id --resource-type Microsoft.CodeSigning/codeSigningAccounts --name $Account
     if ($found) { $accountId = $found[0].id; break }
 }
 if (-not $accountId) { throw "Artifact Signing account $Account not found in any subscription you can see." }
@@ -69,35 +72,53 @@ $profileId = "$accountId/certificateProfiles/$CertProfile"
 Write-Host "  $profileId"
 
 # 2. App registration and service principal.
-$app = Az ad app list --display-name $AppName --query '[0]'
+$app = Invoke-AzJson ad app list --display-name $AppName --query '[0]'
 if (-not $app) {
     Write-Host "Creating app registration $AppName..."
-    $app = Az ad app create --display-name $AppName --sign-in-audience AzureADMyOrg
+    $app = Invoke-AzJson ad app create --display-name $AppName --sign-in-audience AzureADMyOrg
 }
 $appId = $app.appId
-$sp = Az ad sp list --filter "appId eq '$appId'" --query '[0]'
-if (-not $sp) { $sp = Az ad sp create --id $appId }
+$sp = Invoke-AzJson ad sp list --filter "appId eq '$appId'" --query '[0]'
+if (-not $sp) { $sp = Invoke-AzJson ad sp create --id $appId }
 Write-Host "  app $appId"
 
-# 3. Federated credential for master.
-$subject = "repo:${Repo}:ref:refs/heads/master"
-$creds = @(Az ad app federated-credential list --id $appId)
-if (-not ($creds | Where-Object { $_.subject -eq $subject })) {
-    Write-Host 'Adding federated credential for master...'
-    $fc = New-TemporaryFile
-    @{
-        name      = 'github-master'
-        issuer    = 'https://token.actions.githubusercontent.com'
-        subject   = $subject
-        audiences = @('api://AzureADTokenExchange')
-    } | ConvertTo-Json | Set-Content $fc
-    Az ad app federated-credential create --id $appId --parameters "@$fc" | Out-Null
-    Remove-Item $fc
+# 3. Federated credential for master. The subject must be exactly what
+#    GitHub puts in the token: "repo:owner/name", or with immutable
+#    subjects "repo:owner@id/name@id". GitHub says which one it uses.
+$useDefault, $subPrefix = gh api "repos/$Repo/actions/oidc/customization/sub" --jq '(.use_default | tostring), (.sub_claim_prefix // "")'
+if ($LASTEXITCODE -ne 0) { throw "could not read the OIDC subject settings of $Repo (repository admin rights are needed)" }
+if ($useDefault -eq 'false') {
+    throw "$Repo uses a customised OIDC subject, which this script can't predict. Add the federated credential by hand: the subject is printed by the release workflow's 'Sign in to Azure' step."
 }
+if (-not $subPrefix) { $subPrefix = "repo:$Repo" }
+$subject = "${subPrefix}:ref:refs/heads/master"
+$credName = 'github-master'
+$creds = @(Invoke-AzJson ad app federated-credential list --id $appId)
+if (-not ($creds | Where-Object { $_.subject -eq $subject })) {
+    $fc = New-TemporaryFile
+    try {
+        @{
+            name      = $credName
+            issuer    = 'https://token.actions.githubusercontent.com'
+            subject   = $subject
+            audiences = @('api://AzureADTokenExchange')
+        } | ConvertTo-Json | Set-Content $fc
+        if ($creds | Where-Object { $_.name -eq $credName }) {
+            Write-Host 'Correcting the federated credential for master...'
+            Invoke-AzJson ad app federated-credential update --id $appId --federated-credential-id $credName --parameters "@$fc" | Out-Null
+        } else {
+            Write-Host 'Adding federated credential for master...'
+            Invoke-AzJson ad app federated-credential create --id $appId --parameters "@$fc" | Out-Null
+        }
+    } finally {
+        Remove-Item $fc -ErrorAction SilentlyContinue
+    }
+}
+Write-Host "  $subject"
 
 # 4. Signer role on the profile only (older tenants still use the
 #    Trusted Signing name for the same role).
-$assigned = Az role assignment list --assignee $sp.id --scope $profileId
+$assigned = Invoke-AzJson role assignment list --assignee $sp.id --scope $profileId
 if (-not $assigned) {
     Write-Host 'Granting the signer role on the certificate profile...'
     $ok = $false

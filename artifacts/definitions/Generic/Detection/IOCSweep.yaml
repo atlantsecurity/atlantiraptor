@@ -53,7 +53,10 @@ sources:
       LET filename_set <= filename_iocs.Lower
       LET ip_set <= ip_iocs.Value
 
-      // One result row per hit, optionally raised as an alert.
+      // One result row per hit, optionally raised as an alert. Calling
+      // this raises the alert, so only call it for an indicator that
+      // matched: filter in the row query of a foreach, never with a
+      // WHERE after it.
       LET hit(t, v, note, loc, detail) = dict(
         IOCType=t, IOC=v, Note=note, Location=loc, Detail=detail,
         _Alert=if(condition=RaiseAlerts,
@@ -73,10 +76,10 @@ sources:
       LET hash_hits(path) = SELECT * FROM foreach(
           row={ SELECT hash(path=path) AS H FROM scope() },
           query={
-            SELECT * FROM foreach(row=hash_iocs, query={
-              SELECT * FROM foreach(row=[hit(t=Type, v=Value, note=Note, loc="file hash", detail=path)])
-              WHERE Lower = lowcase(string=get(item=H, field=upcase(string=Type)))
-            })
+            SELECT * FROM foreach(
+              row={ SELECT * FROM hash_iocs
+                    WHERE Lower = lowcase(string=get(item=H, field=upcase(string=Type))) },
+              query={ SELECT * FROM foreach(row=[hit(t=Type, v=Value, note=Note, loc="file hash", detail=path)]) })
           })
 
       LET file_hits = SELECT * FROM if(
@@ -95,11 +98,10 @@ sources:
           SELECT * FROM foreach(
             row={ SELECT Raddr.IP AS IP, Raddr.Port AS Port, Pid FROM netstat() WHERE Raddr.IP in ip_set },
             query={
-              SELECT * FROM foreach(row=ip_iocs, query={
-                SELECT * FROM foreach(row=[hit(t="ip", v=Value, note=Note, loc="network connection",
-                                               detail=format(format="%v:%v pid %v", args=[IP, Port, Pid]))])
-                WHERE Value = IP
-              })
+              SELECT * FROM foreach(
+                row={ SELECT * FROM ip_iocs WHERE Value = IP },
+                query={ SELECT * FROM foreach(row=[hit(t="ip", v=Value, note=Note, loc="network connection",
+                                                       detail=format(format="%v:%v pid %v", args=[IP, Port, Pid]))]) })
             })
         })
 
@@ -108,11 +110,11 @@ sources:
 
       LET dns_hits = SELECT * FROM if(condition=len(list=domain_iocs) > 0 AND info_rows[0].OS = "windows", then={
           SELECT * FROM foreach(row=dns_entries, query={
-            SELECT * FROM foreach(row=domain_iocs, query={
-              SELECT * FROM foreach(row=[hit(t="domain", v=Value, note=Note, loc="DNS cache",
-                                             detail=format(format="%v -> %v", args=[Entry, Data]))])
-              WHERE Entry = Lower OR Entry =~ ("\\." + regex_replace(source=Lower, re="\\.", replace="\\.") + "$")
-            })
+            SELECT * FROM foreach(
+              row={ SELECT * FROM domain_iocs
+                    WHERE Entry = Lower OR Entry =~ ("\\." + regex_replace(source=Lower, re="\\.", replace="\\.") + "$") },
+              query={ SELECT * FROM foreach(row=[hit(t="domain", v=Value, note=Note, loc="DNS cache",
+                                                     detail=format(format="%v -> %v", args=[Entry, Data]))]) })
           })
         })
 
