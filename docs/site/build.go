@@ -248,7 +248,7 @@ func (self *Site) loadMarkdownPage(src, sitePath string) (*Page, error) {
 }
 
 var (
-	hrefRegex    = regexp.MustCompile(`(href|src)="([^"]*)"`)
+	hrefRegex    = regexp.MustCompile(`(href|src|poster)="([^"]*)"`)
 	calloutRegex = regexp.MustCompile(`<blockquote>\s*<p><strong>(Note|Tip|Warning|Important|Atlantiraptor)(:?)</strong>:?`)
 	headingRegex = regexp.MustCompile(`<h([23]) id="([^"]+)">(.*?)</h[23]>`)
 	tagRegex     = regexp.MustCompile(`<[^>]+>`)

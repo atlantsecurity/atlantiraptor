@@ -11,7 +11,7 @@ files and evidence from any of them, and cut an infected computer off the
 network in a couple of clicks.
 
 <figure>
-<video controls preload="metadata" playsinline src="/images/atlantiraptor-demo.mp4">
+<video controls preload="metadata" playsinline poster="/images/dashboard.webp" style="display:block;width:100%;max-width:100%;height:auto" src="/images/atlantiraptor-demo.mp4">
 <a href="/images/atlantiraptor-demo.mp4">Watch the Atlantiraptor demo video</a>
 </video>
 <figcaption>Atlantiraptor in action: a short tour of the console.</figcaption>
