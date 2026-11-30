@@ -17,8 +17,6 @@ network in a couple of clicks.
 <figcaption>Atlantiraptor in action: a short tour of the console.</figcaption>
 </figure>
 
-![The Atlantiraptor dashboard](/images/dashboard.webp "The dashboard: Rapid hunt, open alerts, connected computers and running hunts at a glance.")
-
 ## New here? Start with these four steps
 
 <div class="cards">
